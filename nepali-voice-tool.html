@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>नेपाली आवाज सहायक</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f6fb;--ink:#14213d;--mic:#c8102e}
+@media(prefers-color-scheme:dark){:root{--bg:#10182b;--ink:#eef2fa}}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 "Noto Sans Devanagari",sans-serif;text-align:center;padding:32px 20px}
+button{width:140px;height:140px;border-radius:50%;border:0;background:var(--mic);color:#fff;font:inherit;cursor:pointer}
+a{color:inherit}
+</style>
+</head>
+<body>
+<h1>नेपाली आवाज सहायक</h1>
+<p>भन्नुहोस्: “युट्युब खोल”, “गुगल खोल”, “समय”, “मिति”</p>
+<button id="mic">बोल्नुहोस्</button>
+<p id="heard" aria-live="polite"></p>
+<p id="reply" aria-live="polite"></p>
+<script>
+const heard=document.getElementById('heard'),reply=document.getElementById('reply');
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+
+// Naya command yaha thapa
+const commands=[
+  {words:['युट्युब','यूट्युब','youtube'],run:()=>link('https://youtube.com','युट्युब खोल्नुहोस्')},
+  {words:['गुगल','google'],run:()=>link('https://google.com','गुगल खोल्नुहोस्')},
+  {words:['समय','कति बज्यो'],run:()=>say(new Date().toLocaleTimeString('ne-NP'))},
+  {words:['मिति','तारिख'],run:()=>say(new Date().toLocaleDateString('ne-NP'))}
+];
+
+function say(text){reply.textContent=text}
+function link(url,text){
+  const a=document.createElement('a');
+  a.href=url;a.target='_blank';a.rel='noopener';a.textContent=text;
+  reply.replaceChildren(a);
+  window.open(url,'_blank');
+}
+
+document.getElementById('mic').onclick=()=>{
+  if(!SR){say('यो browser मा आवाज चल्दैन। Chrome प्रयोग गर्नुहोस्।');return}
+  const r=new SR();
+  r.lang='ne-NP';
+  r.onresult=e=>{
+    const text=e.results[0][0].transcript.toLowerCase();
+    heard.textContent='तपाईंले भन्नुभयो: '+text;
+    const c=commands.find(c=>c.words.some(w=>text.includes(w)));
+    c?c.run():say('यो command थाहा छैन।');
+  };
+  r.onerror=e=>say('आवाज सुन्न सकिएन ('+e.error+')। Mic र internet जाँच्नुहोस्।');
+  say('सुन्दैछु…');
+  r.start();
+};
+</script>
+</body>
+</html>
