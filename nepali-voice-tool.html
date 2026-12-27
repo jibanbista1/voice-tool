@@ -10,14 +10,20 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 "Noto Sans Devanagari",sans-serif;text-align:center;padding:32px 20px}
 button{width:140px;height:140px;border-radius:50%;border:0;background:var(--mic);color:#fff;font:inherit;cursor:pointer}
 a{color:inherit}
+input{font:inherit;width:100%;max-width:320px;box-sizing:border-box;padding:8px}
+summary{margin-top:40px}
+.s{width:auto;height:auto;border-radius:8px;padding:8px 16px}
 </style>
 </head>
 <body>
 <h1>नेपाली आवाज सहायक</h1>
-<p>भन्नुहोस्: “युट्युब खोल”, “गुगल खोल”, “समय”, “मिति”</p>
+<p>भन्नुहोस्: “युट्युब खोल”, “गुगल खोल”, “फेसबुक”, “टिकटक”, “मौसम”, “समय”, “मिति”, वा जे पनि सोध्नुहोस्</p>
 <button id="mic">बोल्नुहोस्</button>
 <p id="heard" aria-live="polite"></p>
 <p id="reply" aria-live="polite"></p>
+<details><summary>AI key राख्नुहोस्</summary>
+<p><input id="key" type="password" placeholder="Gemini API key" autocomplete="off"></p>
+<button class="s" id="save">Save</button></details>
 <script>
 const heard=document.getElementById('heard'),reply=document.getElementById('reply');
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -26,15 +32,50 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const commands=[
   {words:['युट्युब','यूट्युब','youtube'],run:()=>link('https://youtube.com','युट्युब खोल्नुहोस्')},
   {words:['गुगल','google'],run:()=>link('https://google.com','गुगल खोल्नुहोस्')},
+  {words:['फेसबुक','facebook'],run:()=>link('https://facebook.com','फेसबुक खोल्नुहोस्')},
+  {words:['टिकटक','टिक टक','tiktok'],run:()=>link('https://tiktok.com','टिकटक खोल्नुहोस्')},
+  {words:['मौसम','mausam'],run:()=>link('https://www.google.com/search?q='+encodeURIComponent('आजको मौसम'),'मौसम हेर्नुहोस्')},
   {words:['समय','कति बज्यो'],run:()=>say(new Date().toLocaleTimeString('ne-NP'))},
   {words:['मिति','तारिख'],run:()=>say(new Date().toLocaleDateString('ne-NP'))}
 ];
 
-function say(text){reply.textContent=text}
+function say(text){reply.textContent=text;speak(text)}
+function speak(text){
+  if(!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  const v=speechSynthesis.getVoices();
+  const voice=v.find(x=>x.lang.startsWith('ne'))||v.find(x=>x.lang.startsWith('hi'));
+  u.lang=voice?voice.lang:'ne-NP';
+  if(voice)u.voice=voice;
+  speechSynthesis.speak(u);
+}
+const getKey=()=>{try{return localStorage.getItem('gkey')||''}catch(e){return ''}};
+document.getElementById('save').onclick=()=>{
+  const box=document.getElementById('key');
+  try{localStorage.setItem('gkey',box.value.trim());box.value='';say('Key save भयो।')}
+  catch(e){say('Key save भएन।')}
+};
+async function ask(q){
+  const key=getKey();
+  if(!key){say('AI को लागि पहिले key राख्नुहोस्।');return}
+  reply.textContent='सोच्दैछु…';
+  try{
+    const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({contents:[{parts:[{text:'नेपाली भाषामा छोटो जवाफ देऊ, markdown नलेख: '+q}]}]})
+    });
+    const d=await res.json();
+    if(!res.ok){say('AI error '+res.status+': '+(d.error?.message||''));return}
+    say(d.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'जवाफ आएन।');
+  }catch(e){say('Internet जाँच्नुहोस्।')}
+}
 function link(url,text){
   const a=document.createElement('a');
   a.href=url;a.target='_blank';a.rel='noopener';a.textContent=text;
   reply.replaceChildren(a);
+  speak(text);
   window.open(url,'_blank');
 }
 
@@ -46,10 +87,12 @@ document.getElementById('mic').onclick=()=>{
     const text=e.results[0][0].transcript.toLowerCase();
     heard.textContent='तपाईंले भन्नुभयो: '+text;
     const c=commands.find(c=>c.words.some(w=>text.includes(w)));
-    c?c.run():say('यो command थाहा छैन।');
+    c?c.run():ask(text);
   };
   r.onerror=e=>say('आवाज सुन्न सकिएन ('+e.error+')। Mic र internet जाँच्नुहोस्।');
-  say('सुन्दैछु…');
+  if(window.speechSynthesis)speechSynthesis.cancel();
+  reply.textContent='सुन्दैछु…';
+  heard.textContent='';
   r.start();
 };
 </script>
